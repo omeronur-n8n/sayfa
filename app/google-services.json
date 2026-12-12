@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "940043947645",
+    "project_id": "sayfa-1",
+    "storage_bucket": "sayfa-1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:940043947645:android:bb291d2ea687907fdf2b14",
+        "android_client_info": {
+          "package_name": "com.omeronur.sayfa"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "940043947645-lpi0ecccd52rcf63jcrpfegv5kljgr3t.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.omeronur.sayfa",
+            "certificate_hash": "3750af8513063e57fc6bd9a86301eb81f13211fc"
+          }
+        },
+        {
+          "client_id": "940043947645-v1dst3s4mj6hv0k5ot1a4dla33qvl046.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDcMjI0E-WV6WTQm-GX-95CM-fx6lmRN68"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "940043947645-v1dst3s4mj6hv0k5ot1a4dla33qvl046.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
