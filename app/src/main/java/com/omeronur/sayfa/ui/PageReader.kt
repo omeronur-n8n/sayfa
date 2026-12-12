@@ -118,10 +118,15 @@ class PageSource(file: File, format: String) {
         }
     }
 
+    @Volatile private var closed = false
+
     suspend fun page(i: Int, width: Int, crop: Boolean): Bitmap? = lock.withLock {
+        if (closed) return null
         val key = "$i:$width:$crop"
         cache.get(key)?.let { return it }
-        val bmp = withContext(Dispatchers.IO) {
+        val bmp = withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
+          runCatching {
+            if (closed) return@runCatching null
             pdf?.let { r ->
                 r.openPage(i).use { p ->
                     val h = (width * p.height.toFloat() / p.width).toInt()
@@ -136,6 +141,7 @@ class PageSource(file: File, format: String) {
                 var sample = 1; while (o.outWidth / (sample * 2) >= width) sample *= 2
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
             }
+          }.getOrNull()
         } ?: return null
         val out = if (crop) cropMargins(bmp).also { if (it !== bmp) bmp.recycle() } else bmp
         cache.put(key, out)
@@ -160,7 +166,13 @@ class PageSource(file: File, format: String) {
         return Bitmap.createBitmap(b, l, t, r - l + 1, bt - t + 1)
     }
 
-    fun close() { pdf?.close(); fd?.close(); cbz?.close() }
+    /** Süren çizim bitince kapatır (çizim sırasında kapatmak çökmeye yol açıyordu). */
+    fun close() {
+        closed = true
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            lock.withLock { runCatching { pdf?.close() }; runCatching { fd?.close() }; runCatching { cbz?.close() } }
+        }
+    }
 }
 
 /** Gece modu renk filtreleri: loş (sıcak, karartılmış) ya da renk korumalı ters çevirme. */
