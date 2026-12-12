@@ -84,7 +84,13 @@ class BookClient(
 
     private fun asset(name: String) = ctx.assets.open(name).use { it.readBytes() }
 
-    override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
+    override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? =
+        try { serve(req) } catch (t: Throwable) {
+            android.util.Log.e("Sayfa", "serve ${req.url}", t)
+            WebResourceResponse("text/plain", "utf-8", 500, "Hata", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+        }
+
+    private fun serve(req: WebResourceRequest): WebResourceResponse? {
         val u = req.url
         if (u.host != HOST) return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) // dış istek yok
         val path = u.path.orEmpty().removePrefix("/")

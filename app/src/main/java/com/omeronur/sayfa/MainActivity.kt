@@ -68,6 +68,7 @@ class SayfaApp : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)
         Cloud.init(this)
         ReadAloud.init(this)
         scope.launch { runCatching { Cloud.sync() } }
@@ -99,6 +100,16 @@ class MainActivity : FragmentActivity() {
                 pushShortcut(b)
             }
 
+            var crash by rememberSaveable { mutableStateOf(CrashLog.take(this)) }
+            crash?.let { text ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { crash = null },
+                    title = { Text("Sayfa son açılışta kapandı") },
+                    text = { Text(text.take(1500), fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp)) },
+                    confirmButton = { androidx.compose.material3.TextButton({ com.omeronur.sayfa.ui.shareText(this, "Sayfa hata kaydı", text); crash = null }) { Text("Hata kaydını paylaş") } },
+                    dismissButton = { androidx.compose.material3.TextButton({ crash = null }) { Text("Kapat") } },
+                )
+            }
             when {
                 mode == null -> OnboardingScreen { mode = Prefs.mode(this) }
                 !unlocked.value -> LockScreen { askUnlock("Sayfa'yı aç") { unlocked.value = true } }
@@ -226,3 +237,19 @@ fun refreshWidget(ctx: Context) {
 }
 
 @Suppress("unused") private val keepTranslate = Translate
+
+/** Yakalanmamış hataları dosyaya yazar; sonraki açılışta kullanıcıya gösterilir. */
+object CrashLog {
+    private fun file(ctx: Context) = java.io.File(ctx.filesDir, "crash.txt")
+    fun install(ctx: Context) {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                val sw = java.io.StringWriter(); e.printStackTrace(java.io.PrintWriter(sw))
+                file(ctx).writeText("Sayfa ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}\nThread: ${t.name}\n\n$sw")
+            }
+            prev?.uncaughtException(t, e)
+        }
+    }
+    fun take(ctx: Context): String? = file(ctx).takeIf { it.exists() }?.let { f -> f.readText().also { f.delete() } }
+}

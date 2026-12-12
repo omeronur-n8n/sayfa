@@ -12,7 +12,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -93,7 +97,9 @@ class PageSource(file: File, format: String) {
     private var pdf: PdfRenderer? = null
     private var fd: ParcelFileDescriptor? = null
     private var cbz: Cbz? = null
-    private val cache = LruCache<String, Bitmap>(12)
+    private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 6).toInt()) {
+        override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+    }
     val count: Int
     /** Sayfa en-boy oranları (yerleşim için). */
     val ratios: List<Float>
@@ -103,7 +109,8 @@ class PageSource(file: File, format: String) {
             fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
             pdf = PdfRenderer(fd!!)
             count = pdf!!.pageCount
-            ratios = (0 until count).map { i -> pdf!!.openPage(i).use { it.height.toFloat() / it.width } }
+            val first = pdf!!.openPage(0).use { it.height.toFloat() / it.width }
+            ratios = List(count) { first }
         } else {
             cbz = Cbz(file)
             count = cbz!!.pages.size
@@ -130,7 +137,7 @@ class PageSource(file: File, format: String) {
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
             }
         } ?: return null
-        val out = if (crop) cropMargins(bmp) else bmp
+        val out = if (crop) cropMargins(bmp).also { if (it !== bmp) bmp.recycle() } else bmp
         cache.put(key, out)
         out
     }
@@ -192,7 +199,7 @@ fun PageReaderScreen(bookId: String, onBack: () -> Unit) {
     var ocr by remember { mutableStateOf<String?>(null) }
     var ocrTr by remember { mutableStateOf<String?>(null) }
     val widthPx = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.toPx() }.toInt()
-    val renderW = (widthPx * 1.6f).toInt().coerceAtMost(2400)
+    val renderW = (widthPx * 1.25f).toInt().coerceIn(720, 1600)
 
     fun save(p: Int) {
         val s = src ?: return
@@ -223,9 +230,19 @@ fun PageReaderScreen(bookId: String, onBack: () -> Unit) {
                 var offset by remember { mutableStateOf(Offset.Zero) }
                 val zoom = Modifier
                     .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, z, _ ->
-                            scale = (scale * z).coerceIn(1f, 5f)
-                            offset = if (scale == 1f) Offset.Zero else offset + pan
+                        // İki parmakla yakınlaştır; yakınken tek parmakla kaydır. Normal boyutta tek parmak sayfayı çevirir/kaydırır.
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            do {
+                                val ev = awaitPointerEvent()
+                                val pressed = ev.changes.count { it.pressed }
+                                if (pressed >= 2 || scale > 1f) {
+                                    val z = ev.calculateZoom(); val pan = ev.calculatePan()
+                                    scale = (scale * z).coerceIn(1f, 5f)
+                                    offset = if (scale == 1f) Offset.Zero else offset + pan
+                                    ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                                }
+                            } while (ev.changes.any { it.pressed })
                         }
                     }
                     .pointerInput(Unit) {
